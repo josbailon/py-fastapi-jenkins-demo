@@ -1,55 +1,52 @@
-// Jenkins Declarative Pipeline para FastAPI + PyTest + Docker
 pipeline {
-  agent none
+    agent any
 
-  options {
-    timestamps()
-    ansiColor('xterm')
-  }
-
-  stages {
-    stage('Checkout') {
-      agent any
-      steps {
-        checkout scm
-        sh 'python --version || true'
-      }
+    tools {
+        nodejs "Node24"
+        dockerTool "Dockertool" 
     }
-
-    stage('Test (Python 3.12 en Docker)') {
-      agent {
-        docker {
-          image 'python:3.12-slim'
-          args '-u' // modo unbuffered para logs en tiempo real
+    
+    triggers {
+        // Polls the SCM every 2 minutes
+        pollSCM('*/2 * * * *')
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
         }
-      }
-      steps {
-        sh '''
-          python --version
-          pip install --no-cache-dir -r requirements.txt
-          mkdir -p reports
-          pytest -q --junitxml=reports/junit.xml
-        '''
-      }
-      post {
-        always {
-          junit 'reports/junit.xml'
-          archiveArtifacts artifacts: 'reports/**', fingerprint: true
+        stage('Install dependencies') {
+            steps {
+                sh 'npm install' 
+            }
         }
-      }
-    }
+        
+        stage('Ejecutar Tests') {
+            steps {
+                sh 'chmod +x ./node_modules/.bin/jest'
+                sh 'npm test -- --ci --runInBand'
+            }
+        }
+ 
+        stage('Build Docker image') {
+            steps {
+                sh 'docker build -t school-cafeteria-api .'
+            }
+        }
 
-    stage('Build Docker image') {
-      agent any
-      environment {
-        IMAGE_NAME = "fastapi-demo:${env.BUILD_NUMBER}"
-      }
-      steps {
-        sh '''
-          docker --version
-          docker build -t $IMAGE_NAME .
-        '''
-      }
+        stage('Ejecutar Contenedor Node.js') {
+            steps {
+                sh '''
+                    # Detener y eliminar cualquier contenedor previo
+                    docker stop school-cafeteria-api || true
+                    docker rm school-cafeteria-api || true
+ 
+                    # Ejecutar el contenedor de la aplicación
+                    docker run -d --name school-cafeteria-api -p 3000:3000 school-cafeteria-api:latest
+                '''
+            }
+        }
     }
-  }
 }
