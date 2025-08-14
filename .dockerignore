@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+.venv/
+reports/
+*.pyc
+*.pyo
+*.pyd
+*.swp
+.DS_Store
